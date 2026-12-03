@@ -247,3 +247,7 @@ Eleven unit tests over the pure logic: the identity policy builder, the Trust
 Policy merge (including that it never narrows a `Principal: "*"` role), and
 that `Join.ipynb` still agrees with its generator. Cluster behaviour is
 probed interactively instead, per the reasoning in `runbook.md`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
