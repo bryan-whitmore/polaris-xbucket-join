@@ -1,0 +1,23 @@
+# Real cluster values: bucket names, endpoints, role ARN.
+polaris/.env
+
+# Secrets: Postgres password, Polaris root secret, the STS signer key.
+polaris/.env.secrets
+postgres/.env.secrets
+
+# VMS admin credentials for vms/provision.py.
+vms/.vms.env
+
+# Leaf cert fetched from the live STS endpoint (vms/fetch_sts_cert.sh).
+polaris/docker/vast-sts.pem
+
+# Polaris principal credentials, written by the polaris-setup sidecar.
+jupyter/creds/*.env
+!jupyter/creds/.gitkeep
+
+# Executed notebook output.
+jupyter/notebooks/.ipynb_checkpoints/
+
+# Python bytecode.
+__pycache__/
+*.pyc

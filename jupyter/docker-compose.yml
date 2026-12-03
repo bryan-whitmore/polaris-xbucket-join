@@ -1,0 +1,30 @@
+# Explicit project name. Without it Compose derives the project from the
+# directory name, which for postgres/, polaris/ and jupyter/ is identical
+# to the sister sts demo's directories -- `docker compose up` then adopts
+# and recreates THAT stack's containers. Confirmed the hard way: it
+# removed the baseline's sts-postgres container.
+name: xbucket
+
+networks:
+  xbucket_net:
+    external: true
+
+services:
+  jupyter:
+    build:
+      context: docker/
+    container_name: xb-jupyter
+    restart: unless-stopped
+    networks:
+      - xbucket_net
+    # Offset from the baseline sts demo's 8888 and 4040-4041.
+    ports:
+      - "8890:8888"  # Jupyter
+      - "4044:4040"  # Spark UI (notebook session)
+      - "4045:4041"  # Spark UI (spark-submit job, if run concurrently)
+    environment:
+      JUPYTER_TOKEN: "xbucket"
+    volumes:
+      - ./notebooks:/home/jovyan/notebooks:rw
+      - ./jobs:/home/jovyan/jobs:ro
+      - ./creds:/home/jovyan/creds:ro

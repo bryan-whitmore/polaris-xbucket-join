@@ -1,0 +1,37 @@
+# Explicit project name. Without it Compose derives the project from the
+# directory name, which for postgres/, polaris/ and jupyter/ is identical
+# to the sister sts demo's directories -- `docker compose up` then adopts
+# and recreates THAT stack's containers. Confirmed the hard way: it
+# removed the baseline's sts-postgres container.
+name: xbucket
+
+networks:
+  xbucket_net:
+    external: true
+
+volumes:
+  xbucket_pg_data:
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    container_name: xb-postgres
+    restart: unless-stopped
+    env_file:
+      - .env.secrets
+    networks:
+      - xbucket_net
+    # 5434 on the host: the baseline sts demo already holds 5432, and both
+    # stacks are expected to run side by side on one lab host.
+    ports:
+      - "5434:5432"
+    volumes:
+      - xbucket_pg_data:/var/lib/postgresql/data
+      - ./config/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s

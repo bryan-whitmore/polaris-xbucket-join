@@ -1,0 +1,93 @@
+# Explicit project name. Without it Compose derives the project from the
+# directory name, which for postgres/, polaris/ and jupyter/ is identical
+# to the sister sts demo's directories -- `docker compose up` then adopts
+# and recreates THAT stack's containers. Confirmed the hard way: it
+# removed the baseline's sts-postgres container.
+name: xbucket
+
+networks:
+  xbucket_net:
+    external: true
+
+services:
+
+  # One-shot: creates polaris_schema in Postgres and the realm's root
+  # principal. The relational-jdbc backend requires the schema to exist
+  # before the server starts, so this must succeed first.
+  polaris-bootstrap:
+    image: apache/polaris-admin-tool:${POLARIS_VERSION:-1.7.0}
+    env_file:
+      - .env
+      - .env.secrets
+    environment:
+      QUARKUS_CONFIG_LOCATIONS: /config/application.properties
+    networks:
+      - xbucket_net
+    volumes:
+      - ./config/application.properties:/config/application.properties:ro
+    command: ["bootstrap", "-r", "${POLARIS_REALM:-polaris_xbucket}", "-c", "${POLARIS_REALM:-polaris_xbucket},${ROOT_CLIENT_ID:-root},${ROOT_CLIENT_SECRET:-s3cr3t}"]
+
+  polaris:
+    build:
+      context: docker/
+      args:
+        POLARIS_VERSION: ${POLARIS_VERSION:-1.7.0}
+    container_name: xb-polaris
+    restart: unless-stopped
+    depends_on:
+      polaris-bootstrap:
+        condition: service_completed_successfully
+    env_file:
+      - .env
+      - .env.secrets
+    environment:
+      QUARKUS_CONFIG_LOCATIONS: /config/application.properties
+    networks:
+      - xbucket_net
+    # VAST's cert on the STS port has no SAN for the CNode VIP itself.
+    # Trusting the leaf cert (docker/Dockerfile) fixes chain validation, but
+    # the AWS SDK's Apache HTTP client separately checks hostname against
+    # SAN and Polaris exposes no flag to disable that. This container-local
+    # hosts entry gives it a name matching the cert's *.vastdata.com wildcard
+    # that still resolves to the real VIP. Not real DNS, and nothing on the
+    # VAST cluster is modified.
+    extra_hosts:
+      - "sts.vastdata.com:${VAST_STS_IP}"
+    # Offset from the baseline sts demo's 8181/8182/5005.
+    ports:
+      - "8281:8181"  # Iceberg REST + management API
+      - "8282:8182"  # metrics / health
+      - "5006:5005"  # optional JVM debugger
+    volumes:
+      - ./config/application.properties:/config/application.properties:ro
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8182/q/health"]
+      interval: 2s
+      timeout: 10s
+      retries: 30
+      start_period: 15s
+
+  # One-shot: catalog (two allowedLocations, one AIM Role), the sales and
+  # ops namespaces, three tables, the loader and analyst principals and
+  # their grants. Writes both principals' credentials into
+  # ../jupyter/creds/.
+  polaris-setup:
+    image: alpine/curl:8.21.0
+    container_name: xb-polaris-setup
+    depends_on:
+      polaris:
+        condition: service_healthy
+    env_file:
+      - .env
+      - .env.secrets
+    networks:
+      - xbucket_net
+    volumes:
+      - ./config/setup.sh:/setup.sh:ro
+      - ../jupyter/creds:/creds
+    entrypoint: ["/bin/sh", "/setup.sh"]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/polaris-setup-done"]
+      interval: 1s
+      timeout: 10s
+      retries: 240
